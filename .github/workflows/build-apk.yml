@@ -20,17 +20,30 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform and build tools
-        run: sdkmanager "platforms;android-33" "build-tools;34.0.0"
-
       - name: Build APK
         working-directory: android
         run: |
-          BT="$ANDROID_HOME/build-tools/34.0.0"
-          AJ="$ANDROID_HOME/platforms/android-33/android.jar"
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            SDK="/usr/local/lib/android/sdk"
+          fi
+          BT="$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -n 1)"
+          BT="${BT%/}"
+          AJ="$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$BT" ] || [ -z "$AJ" ]; then
+            SDKMANAGER="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+            yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses > /dev/null || true
+            "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0"
+            BT="$SDK/build-tools/34.0.0"
+            AJ="$SDK/platforms/android-34/android.jar"
+          fi
+          echo "Using build tools: $BT"
+          echo "Using android.jar: $AJ"
+          test -x "$BT/aapt2"
+          test -x "$BT/d8"
+          test -x "$BT/zipalign"
+          test -x "$BT/apksigner"
+          test -f "$AJ"
           mkdir -p build/compiled build/classes build/dex
           "$BT/aapt2" compile --dir res -o build/compiled/res.zip
           "$BT/aapt2" link -o build/base.apk -I "$AJ" --manifest AndroidManifest.xml build/compiled/res.zip
