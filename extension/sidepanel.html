@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mykin Catcher</title>
+<style>
+  body { margin: 0; padding: 28px 22px; background: #0d1117; color: #e6edf3;
+         font-family: system-ui, sans-serif; text-align: center; }
+  img { width: 72px; height: 72px; border-radius: 16px; }
+  h1 { font-size: 28px; margin: 14px 0 4px; }
+  .sub { color: #8b949e; margin: 0 0 30px; }
+  button { display: block; width: 100%; padding: 13px; margin: 10px 0; border: 0;
+           border-radius: 12px; font-size: 16px; cursor: pointer; color: #fff; }
+  #github { background: #21262d; border: 1px solid #30363d; }
+  #status { min-height: 44px; margin: 18px 0 6px; color: #c9d1d9; font-size: 14px;
+            line-height: 1.5; word-break: break-word; }
+  .ok { color: #3fb950 !important; }
+  .bad { color: #f85149 !important; }
+  details { margin-top: 26px; text-align: left; color: #8b949e; font-size: 13px; }
+  textarea { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px;
+             background: #161b22; color: #e6edf3; border: 1px solid #30363d;
+             border-radius: 8px; font-size: 12px; }
+  #manual { background: #21262d; border: 1px solid #30363d; font-size: 14px; padding: 10px; }
+</style>
+</head>
+<body>
+  <img src="icons/icon128.png" alt="">
+  <h1>Mykin Catcher</h1>
+  <p class="sub">by Yuurisan-N1</p>
+  <button id="github">GitHub</button>
+  <p id="status">No callback caught yet.</p>
+  <details>
+    <summary>Callback not caught? Paste the kinapp URL manually</summary>
+    <textarea id="paste" rows="3" placeholder="kinapp://callback?code=...&amp;state=..."></textarea>
+    <button id="manual">Forward callback</button>
+  </details>
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
