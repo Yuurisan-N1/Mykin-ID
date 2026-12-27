@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Mykin Catcher",
+  "version": "1.0.0",
+  "description": "Catches the kinapp://callback redirect after KinID sign in and forwards it to the callback server, like the Android app.",
+  "action": {
+    "default_title": "Mykin Catcher",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "webNavigation",
+    "webRequest",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://wtaniago.my.id/*",
+    "https://auth.kinidentity.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
