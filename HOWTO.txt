@@ -1,0 +1,114 @@
+Mykin ID HOWTO
+
+Short version, seven steps.
+
+1. INSTALL RUST
+   Windows / Linux / macOS: https://rustup.rs  then reopen the terminal and check:
+       rustc --version
+
+2. FILL THE DATA FILES
+   config.json holds one key, the pause between cycles:
+       "sleep_seconds": 3600
+   proxy.txt holds one proxy per line in account order, cycling when there
+   are more accounts than proxies. An empty file means a direct connection.
+
+3. BUILD
+       cargo build --release
+   or let the wrapper run the same command:
+       ./run.sh build
+
+4. LOG IN ONCE PER ACCOUNT
+   Install Mykin Catcher once, either the MykinCatcher.apk file on an Android
+   phone or the Chrome extension from the extension folder on a PC. Both
+   only catch the callback and forward it.
+   Start the separate bot.py callback server on a host the phone or PC can reach:
+       python3 bot.py
+   It takes no parameters and listens on port 8788. Its public base comes
+   from the Host header of the bot request, so the bot client must call it
+   through the public domain. Behind a reverse proxy, forward Host and send
+   X-Forwarded-Proto https.
+   Then run:
+       ./run.sh login
+   The Rust bot creates a login ticket on that external callback server, prints the short
+   sign in address (https://mykin.wtaniago.my.id/<id>) and waits. The server holds the long
+   OAuth address behind it and redirects there once, the short link cannot be reused.
+   Open the address in the phone or PC browser and finish the
+   sign in with a social provider. On Android, when asked which app opens
+   the callback, choose Mykin Catcher. On PC, the extension catches it by
+   itself. Either way the authorization code is sent to the
+   callback server, which exchanges it with the PKCE verifier, reads the
+   profile and holds the session for that ticket. The bot reads the ready
+   session and adds that account to session.json. Run login again
+   for the next account, stored accounts stay saved. The same account
+   signing in again only updates itself.
+   The bot uses https://wtaniago.my.id by default. Override it only when the
+   callback server moves:
+       KINID_CALLBACK_SERVER=https://another-domain.example ./run.sh login
+   The callback server is the only part that needs a port reachable from the
+   phone or PC. No local callback listener is opened inside the bot.
+
+5. RUN
+       ./run.sh login       one browser sign in, adds one account
+       ./run.sh accounts    list every stored account with its number
+       ./run.sh run         foreground, every account in turn per sleep_seconds
+       ./run.sh run 2       foreground, only account 2, a mail address works too
+       ./run.sh once        one pass over every account, then exit
+       ./run.sh once 2      one pass over only account 2, then exit
+       ./run.sh session     show every stored account, token age is not printed
+       ./run.sh probe       read mining and tasks for every account
+       ./run.sh probe 2     read only account 2
+       ./run.sh selftest    check the vault and the OAuth link
+       ./run.sh bg          background, log in mykin-id.log
+       ./run.sh screen      attach the detached screen session
+       ./run.sh stop        stop the background or the screen run
+
+   One pass handles every account in turn. Each account log block stays
+   tight with exactly one blank line between accounts. The stored session
+   is renewed when it is close to its end, the mining state is read, a
+   finished round is settled, a new six hour round is started when none
+   is running, then the task list is read and every finished task is
+   claimed while every open task is opened. A running round never blocks
+   the other accounts.
+
+6. SESSION FILE
+   session.json holds an accounts list. Each entry keeps the gmail address
+   in the clear and everything else sealed in its own base64 blob. The blob
+   holds the access token, the refresh token, the account id and the device
+   id. A legacy single account file is read as one account and migrated to
+   the list on the next write, nothing is lost. The key lives in the binary
+   and the file is chmod 600. The file is gitignored and never goes into a
+   package.
+
+7. MAKE COMMANDS
+       make build     debug build
+       make release   release build
+       make start     run the release binary
+       make check     type check only
+       make fmt       format the source
+       make clean     drop the build folder
+       make size      print the binary size
+
+REGION
+   Sign in blocks Vietnam plus VPN, proxy, and hosting exits. The
+   login command checks its real public IP directly, without any
+   account proxy, and stops with a red log. The callback server
+   also blocks the short link and the callback by the Cloudflare
+   country header plus IP intelligence proxy and hosting flags
+   for the request IP.
+   Mining blocks Vietnam only. The run, once, and probe commands
+   check the country alone and ignore VPN and hosting flags, so
+   sign in on a local line, copy session.json to a VPS in any
+   other country, and mine there around the clock. A VPS inside
+   Vietnam is refused while mining too. Detection is not perfect,
+   a residential VPN can slip through at sign in. Normal
+   Indonesian lines pass.
+
+TROUBLE
+   "the sign in code was refused"          the code was already used or expired
+   "the stored session could not be renewed" the refresh token is gone, log in again
+   "the session was refused"               the token was rejected, run login again
+   "the server asked to slow down"         the address is rate limited
+   "no stored session was found"           run login before this command
+
+A token is never printed. The log shows the masked mail only. session.json and
+proxy.txt are gitignored and should be chmod 600.
