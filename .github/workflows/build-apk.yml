@@ -7,6 +7,9 @@ on:
       - "android/**"
       - ".github/workflows/build-apk.yml"
 
+permissions:
+  contents: read
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -20,46 +23,77 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Build APK
-        working-directory: android
-        run: |
-          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
-            SDK="/usr/local/lib/android/sdk"
-          fi
-          BT="$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -n 1)"
-          BT="${BT%/}"
-          AJ="$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -n 1)"
-          if [ -z "$BT" ] || [ -z "$AJ" ]; then
-            SDKMANAGER="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1)"
-            yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses > /dev/null || true
-            "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0"
-            BT="$SDK/build-tools/34.0.0"
-            AJ="$SDK/platforms/android-34/android.jar"
-          fi
-          echo "Using build tools: $BT"
-          echo "Using android.jar: $AJ"
-          test -x "$BT/aapt2"
-          test -x "$BT/d8"
-          test -x "$BT/zipalign"
-          test -x "$BT/apksigner"
-          test -f "$AJ"
-          mkdir -p build/compiled build/classes build/dex
-          "$BT/aapt2" compile --dir res -o build/compiled/res.zip
-          "$BT/aapt2" link -o build/base.apk -I "$AJ" --manifest AndroidManifest.xml build/compiled/res.zip
-          javac -source 8 -target 8 -bootclasspath "$AJ" -d build/classes src/com/yuurisan/kincatcher/MainActivity.java
-          "$BT/d8" --lib "$AJ" --min-api 23 --output build/dex build/classes/com/yuurisan/kincatcher/*.class
-          cp build/base.apk build/unsigned.apk
-          (cd build/dex && zip -q ../unsigned.apk classes.dex)
-          "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
-          keytool -genkeypair -keystore build/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          "$BT/apksigner" sign --ks build/debug.keystore --ks-pass pass:android --key-pass pass:android --out MykinCatcher.apk build/aligned.apk
-          "$BT/apksigner" verify MykinCatcher.apk
-          ls -la MykinCatcher.apk
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Upload APK
+      - name: Install Android platform and build tools
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build unsigned release APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon
+
+      - name: Sign APK with repository secret key
+        env:
+          MYKIN_KEYSTORE_BASE64: ${{ secrets.MYKIN_KEYSTORE_BASE64 }}
+          MYKIN_KEYSTORE_PASSWORD: ${{ secrets.MYKIN_KEYSTORE_PASSWORD }}
+          MYKIN_KEY_ALIAS: ${{ secrets.MYKIN_KEY_ALIAS }}
+          MYKIN_KEY_PASSWORD: ${{ secrets.MYKIN_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in MYKIN_KEYSTORE_BASE64 MYKIN_KEYSTORE_PASSWORD MYKIN_KEY_ALIAS MYKIN_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          UNSIGNED_APK="$(find android/build/outputs/apk/release -maxdepth 1 -name '*-release-unsigned.apk' -print -quit)"
+          if [ -z "$UNSIGNED_APK" ]; then
+            echo "::error::Unsigned release APK was not produced"
+            find android/build/outputs -type f -name '*.apk' -print || true
+            exit 1
+          fi
+
+          KEYSTORE="$RUNNER_TEMP/mykin-catcher.keystore"
+          ALIGNED_APK="$RUNNER_TEMP/MykinCatcher-aligned.apk"
+          SIGNED_APK="android/build/signed/MykinCatcher.apk"
+          trap 'rm -f "$KEYSTORE" "$ALIGNED_APK"' EXIT
+
+          printf '%s' "$MYKIN_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          mkdir -p android/build/signed
+
+          "$BT/zipalign" -p -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+          "$BT/apksigner" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias "$MYKIN_KEY_ALIAS" \
+            --ks-pass env:MYKIN_KEYSTORE_PASSWORD \
+            --key-pass env:MYKIN_KEY_PASSWORD \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
+
+          "$BT/apksigner" verify --verbose --print-certs "$SIGNED_APK" | tee "$RUNNER_TEMP/apksigner-verify.txt"
+          EXPECTED_CERT_SHA256="50e090661beb5bc451a7935238ad8fd72223123625c4990020178583fb4efb49"
+          ACTUAL_CERT_SHA256="$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/apksigner-verify.txt" | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::Signing certificate does not match the installed Mykin Catcher key"
+            exit 1
+          fi
+
+          "$BT/zipalign" -c -p 4 "$SIGNED_APK"
+          ls -lh "$SIGNED_APK"
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
           name: MykinCatcher-apk
-          path: android/MykinCatcher.apk
+          path: android/build/signed/MykinCatcher.apk
+          if-no-files-found: error
           retention-days: 30
