@@ -29,3 +29,37 @@ export function parseCallback(rawUrl) {
 export function isCallbackUrl(rawUrl) {
   return typeof rawUrl === "string" && rawUrl.startsWith("kinapp://callback");
 }
+
+function pageText(source) {
+  return String(source || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function classifyCallback(status, body) {
+  const raw = String(body || "");
+  const paragraph = raw.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+  const title = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const text = pageText(raw);
+  const detail = pageText(paragraph ? paragraph[1] : raw)
+    .replace(title ? new RegExp("^" + pageText(title[1]) + "\\s+") : /^$/, "")
+    .slice(0, 300);
+  if (status >= 200 && status < 300) {
+    return { ok: true, reason: "captured", status, detail };
+  }
+  if (text.includes("Account Mismatch")) {
+    return { ok: false, reason: "mismatch", status, detail };
+  }
+  if (text.includes("being exchanged")) {
+    return { ok: true, reason: "processing", status, detail };
+  }
+  return { ok: false, reason: "refused", status, detail };
+}
