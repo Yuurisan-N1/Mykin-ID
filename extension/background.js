@@ -1,36 +1,53 @@
-import { parseCallback, isCallbackUrl } from "./lib.js";
+import { parseCallback, isCallbackUrl, classifyCallback } from "./lib.js";
 
 chrome.sidePanel
   .setPanelBehavior({ openPanelOnActionClick: true })
   .catch(() => {});
 
-const handled = new Set();
+const handled = new Map();
 
 async function forwardCallback(rawUrl, tabId) {
   const parsed = parseCallback(rawUrl);
-  if (!parsed) return false;
+  if (!parsed) {
+    return { ok: false, reason: "invalid", status: 0, detail: "" };
+  }
   const key = parsed.target;
-  if (handled.has(key)) return true;
-  handled.add(key);
-  setTimeout(() => handled.delete(key), 60000);
+  if (handled.has(key)) return handled.get(key);
 
-  let ok = false;
-  try {
-    const url = parsed.error
-      ? parsed.target + (parsed.target.includes("?") ? "&" : "?") + "error=" + encodeURIComponent(parsed.error)
-      : parsed.target;
-    const res = await fetch(url, { method: "GET" });
-    ok = res.ok;
-  } catch {
-    ok = false;
-  }
-  await chrome.storage.session.set({
-    lastCallback: { ok, error: parsed.error || "", at: Date.now() },
-  });
-  if (typeof tabId === "number" && tabId >= 0) {
-    chrome.tabs.remove(tabId).catch(() => {});
-  }
-  return ok;
+  const work = (async () => {
+    let result;
+    try {
+      const url = parsed.error
+        ? parsed.target + (parsed.target.includes("?") ? "&" : "?") + "error=" + encodeURIComponent(parsed.error)
+        : parsed.target;
+      const res = await fetch(url, { method: "GET" });
+      result = classifyCallback(res.status, await res.text());
+    } catch {
+      result = { ok: false, reason: "network", status: 0, detail: "" };
+    }
+    if (result.reason === "network" || result.status >= 500) {
+      handled.delete(key);
+    }
+    await chrome.storage.session.set({
+      lastCallback: {
+        ok: result.ok,
+        reason: result.reason,
+        status: result.status,
+        detail: result.detail,
+        error: parsed.error || "",
+        at: Date.now(),
+      },
+    });
+    if (typeof tabId === "number" && tabId >= 0) {
+      chrome.tabs.remove(tabId).catch(() => {});
+    }
+    return result;
+  })();
+  handled.set(key, work);
+  setTimeout(() => {
+    if (handled.get(key) === work) handled.delete(key);
+  }, 60000);
+  return work;
 }
 
 chrome.webRequest.onHeadersReceived.addListener(
@@ -70,8 +87,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: false, error: "That is not a valid kinapp callback for our server" });
       return false;
     }
-    forwardCallback(message.url.trim(), -1).then((ok) =>
-      sendResponse(ok ? { ok: true } : { ok: false, error: "The callback could not be forwarded" })
+    forwardCallback(message.url.trim(), -1).then((result) =>
+      sendResponse(
+        result.ok
+          ? { ok: true }
+          : {
+              ok: false,
+              error:
+                result.detail ||
+                "The callback could not be forwarded" +
+                  (result.status ? ", status " + result.status : ""),
+            }
+      )
     );
     return true;
   }
