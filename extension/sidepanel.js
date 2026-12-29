@@ -15,6 +15,13 @@ function showLastCallback(last) {
   const when = new Date(last.at).toLocaleTimeString();
   if (last.ok) {
     setStatus("Last callback forwarded at " + when + ". The bot reads the result itself.", "ok");
+  } else if (last.reason === "mismatch") {
+    setStatus(
+      "Account mismatch at " + when + ". " + (last.detail || "Nothing was saved."),
+      "bad"
+    );
+  } else if (last.detail) {
+    setStatus("Last callback at " + when + " was refused. " + last.detail, "bad");
   } else if (last.error) {
     setStatus("Last callback at " + when + " carried an error: " + last.error, "bad");
   } else {
