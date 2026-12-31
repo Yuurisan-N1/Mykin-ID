@@ -11,14 +11,14 @@ pub struct Tokens {
 
 pub fn read_tokens(text: &str) -> AppResult<Tokens> {
     let value: Value = serde_json::from_str(text)
-        .map_err(|_| AppError::refused("the token reply could not be read"))?;
+        .map_err(|_| AppError::refused("The token reply could not be read"))?;
     let access_token = value
         .get("access_token")
         .and_then(|item| item.as_str())
         .unwrap_or("")
         .to_string();
     if access_token.is_empty() {
-        return Err(AppError::refused("the token reply carried no access token"));
+        return Err(AppError::refused("The token reply carried no access token"));
     }
     let refresh_token = value
         .get("refresh_token")
