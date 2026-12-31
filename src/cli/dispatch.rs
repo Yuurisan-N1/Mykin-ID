@@ -13,7 +13,7 @@ pub enum Guard {
 pub fn guard_of(command: &Command) -> Guard {
     match command {
         Command::Login => Guard::Login,
-        Command::Run(_) | Command::Once(_) | Command::Probe(_) => Guard::Country,
+        Command::Run(_) | Command::Once(_) | Command::Probe(_) | Command::Onboard(_, _, _) => Guard::Country,
         _ => Guard::None,
     }
 }
@@ -36,22 +36,34 @@ pub async fn run(root: &std::path::Path, proxies: &[Proxy], command: Command) ->
         Command::Session => crate::cli::session::execute(root),
         Command::Accounts => crate::cli::session::execute(root),
         Command::Probe(pick) => crate::cli::probe::execute(root, proxies, pick.as_deref()).await,
+        Command::Onboard(pick, username, inviter) => {
+            match (pick, username, inviter) {
+                (Some(pick), Some(username), Some(inviter)) => {
+                    crate::cli::onboard::execute(root, proxies, &pick, &username, &inviter).await
+                }
+                _ => {
+                    ly("onboard needs selector username and inviter names");
+                    Ok(())
+                }
+            }
+        }
         Command::Selftest => crate::cli::selftest::execute().await,
         Command::Run(pick) => {
             let settings = crate::config::Settings::read(&root.join("config.json"))?;
             crate::runner::cycle::run(root.to_path_buf(), &settings, proxies, pick.as_deref()).await
         }
         Command::Help => {
-            ly("Mykin ID commands");
-            ly("login adds one account to session.json");
-            ly("accounts lists every stored account");
-            ly("run runs every account in turn");
-            ly("run 2 runs only account 2, a mail address works too");
-            ly("once runs every account one pass");
+            ly("Mykin ID commands available for this bot today");
+            ly("login adds one more account into session.json");
+            ly("accounts lists every stored account with its expiry");
+            ly("run runs every stored account in turn repeatedly");
+            ly("run 2 runs one chosen account only");
+            ly("once runs every stored account one pass");
             ly("once 2 runs only account 2 one pass");
-            ly("session shows every stored account");
+            ly("session shows every stored account with expiry");
             ly("probe reads mining and tasks for every account");
-            ly("probe 2 reads only account 2");
+            ly("probe 2 reads mining for account 2 only");
+            ly("onboard 2 name inviter sets username referral");
             ly("selftest checks the vault and the OAuth link");
             Ok(())
         }
