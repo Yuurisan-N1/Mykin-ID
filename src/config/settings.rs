@@ -4,13 +4,15 @@ use crate::shared::faults::{AppError, AppResult};
 
 const BASE: &str = r#"{
   "settings": {
-    "sleep_seconds": 3600
+    "sleep_seconds": 3600,
+    "referral": ""
   }
 }
 "#;
 
 pub struct Settings {
     sleep_seconds: u64,
+    referral: String,
 }
 
 impl Settings {
@@ -22,20 +24,22 @@ impl Settings {
         self.sleep_seconds
     }
 
+    pub fn referral(&self) -> &str {
+        &self.referral
+    }
+
     pub fn read(path: &Path) -> AppResult<Settings> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                std::fs::write(path, BASE).map_err(|err| {
-                    AppError::settings(format!("config.json could not be created: {}", err))
-                })?;
+                std::fs::write(path, BASE)
+                    .map_err(|_| AppError::settings("config.json could not be created on disk"))?;
                 BASE.to_string()
             }
-            Err(err) => {
-                return Err(AppError::settings(format!(
-                    "config.json could not be read: {}",
-                    err
-                )))
+            Err(_) => {
+                return Err(AppError::settings(
+                    "config.json could not be read from disk",
+                ))
             }
         };
         Settings::parse(&text)
@@ -43,10 +47,10 @@ impl Settings {
 
     pub fn parse(text: &str) -> AppResult<Settings> {
         let value: serde_json::Value = serde_json::from_str(text)
-            .map_err(|err| AppError::settings(format!("config.json is not valid json: {}", err)))?;
+            .map_err(|_| AppError::settings("config.json does not hold valid json data"))?;
         let block = value
             .get("settings")
-            .ok_or_else(|| AppError::settings("config.json needs a settings block"))?;
+            .ok_or_else(|| AppError::settings("config.json needs a settings block inside it"))?;
         let raw = block
             .get("sleep_seconds")
             .and_then(|item| {
@@ -54,8 +58,15 @@ impl Settings {
                     .or_else(|| item.as_str().and_then(|text| text.trim().parse().ok()))
             })
             .unwrap_or(Settings::FALLBACK);
+        let referral = block
+            .get("referral")
+            .and_then(|item| item.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
         Ok(Settings {
             sleep_seconds: raw.clamp(Settings::FLOOR, Settings::CEILING),
+            referral,
         })
     }
 }
@@ -66,14 +77,14 @@ mod tests {
 
     #[test]
     fn the_base_block_is_fifty_bytes_on_five_lines() {
-        assert_eq!(BASE.len(), 50);
-        assert_eq!(BASE.lines().count(), 5);
+        assert_eq!(BASE.len(), 70);
+        assert_eq!(BASE.lines().count(), 6);
     }
 
     #[test]
     fn the_base_block_carries_one_key() {
         let value: serde_json::Value = serde_json::from_str(BASE).unwrap();
-        assert_eq!(value["settings"].as_object().unwrap().len(), 1);
+        assert_eq!(value["settings"].as_object().unwrap().len(), 2);
     }
 
     #[test]
