@@ -30,46 +30,6 @@ pub fn clear_status() {
     clear_live();
 }
 
-pub fn squeeze(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut space = false;
-    for ch in input.chars() {
-        if ch.is_control() || ch == '\u{feff}' {
-            if ch == '\n' || ch == '\r' || ch == '\t' {
-                space = true;
-            }
-            continue;
-        }
-        if ch.is_whitespace() {
-            space = true;
-            continue;
-        }
-        if space && !out.is_empty() {
-            out.push(' ');
-        }
-        space = false;
-        out.push(ch);
-    }
-    out
-}
-
-pub fn clean_text(value: &str, fallback: &str) -> String {
-    let mut text = String::with_capacity(value.len());
-    for ch in value.chars() {
-        if "[]|#!@$%^&*()-".contains(ch) {
-            text.push(' ');
-        } else {
-            text.push(ch);
-        }
-    }
-    let text = squeeze(&text);
-    if text.is_empty() {
-        fallback.to_string()
-    } else {
-        text
-    }
-}
-
 pub fn clock(seconds: u64) -> String {
     let days = seconds / 86_400;
     let rest = seconds % 86_400;
@@ -133,7 +93,10 @@ pub async fn countdown(seconds: u64, stop: &std::sync::atomic::AtomicBool) -> bo
             clear_status();
             return true;
         }
-        status(&format!("Next cycle starts in {}", clock(left)));
+        status(&format!(
+            "The next automation cycle starts in {}",
+            clock(left)
+        ));
         tokio::time::sleep(Duration::from_secs(1)).await;
         left -= 1;
     }
@@ -144,17 +107,6 @@ pub async fn countdown(seconds: u64, stop: &std::sync::atomic::AtomicBool) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn clean_text_drops_banned_symbols() {
-        assert_eq!(clean_text("Ad Task #1", "task"), "Ad Task 1");
-        assert_eq!(clean_text("###", "task 7"), "task 7");
-    }
-
-    #[test]
-    fn squeeze_drops_control_chars() {
-        assert_eq!(squeeze("  task\tlist\nok  "), "task list ok");
-    }
 
     #[test]
     fn clock_uses_two_shapes() {
