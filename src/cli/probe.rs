@@ -12,24 +12,29 @@ pub async fn execute(
 ) -> AppResult<()> {
     let accounts = Vault::pick(Vault::read_all(root)?, selector)?;
     if accounts.is_empty() {
-        return Err(AppError::vault(
-            "no stored session was found so the probe has nothing to read",
-        ));
+        return Err(AppError::vault("No stored session exists for this probe"));
     }
-    for (slot, (index, vault)) in accounts.iter().enumerate() {
+    for (slot, (index, mut vault)) in accounts.into_iter().enumerate() {
         if slot > 0 {
             gap();
         }
-        let route = crate::runner::cycle::proxy_for(proxies, *index);
+        let route = crate::runner::cycle::proxy_for(proxies, index);
         if let Some(route) = route {
-            ly(&format!("Using proxy {}", route.masked()));
+            ly(&format!(
+                "This account is using proxy {} now",
+                route.masked()
+            ));
         }
         let client = crate::runner::cycle::build_client(route)?;
-        let token = vault.record.access_token.clone();
         ly(&format!(
-            "Probe reads the stored session of {}",
+            "Probe now reads the stored session of {}",
             vault.masked()
         ));
+        if let Err(err) = crate::runner::flow::renew_and_save(&client, root, &mut vault).await {
+            crate::shared::log::lr(&err.to_string());
+            continue;
+        }
+        let token = vault.record.access_token.clone();
         let state = start::read(&client, &token).await?;
         lg(&format!(
             "Mining reads day {} at {:.2} per hour",
@@ -39,8 +44,8 @@ pub async fn execute(
         let open = list.iter().filter(|task| task.open()).count();
         let ready = list.iter().filter(|task| task.claimable()).count();
         lg(&format!(
-            "Task list has {} with {} open {} ready",
-            crate::shared::log::plural(list.len(), "task", "tasks"),
+            "Tasks: {} total, {} open, {} ready now",
+            list.len(),
             open,
             ready
         ));
