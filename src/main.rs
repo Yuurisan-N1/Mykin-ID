@@ -20,10 +20,7 @@ async fn main() {
     let code = match launch(&root, &raw).await {
         Ok(()) => 0,
         Err(err) => {
-            shared::log::lr(&format!(
-                "The whole run stopped because {}",
-                shared::log::clean_text(&err.to_string(), "of an unknown fault")
-            ));
+            shared::log::lr(&err.to_string());
             1
         }
     };
