@@ -33,12 +33,12 @@ impl AppError {
 impl From<reqwest::Error> for AppError {
     fn from(err: reqwest::Error) -> AppError {
         if err.is_timeout() {
-            return AppError::Link("the request timed out before an answer arrived".to_string());
+            return AppError::Link("The request timed out before an answer arrived".to_string());
         }
         if err.is_connect() {
-            return AppError::Link("the connection could not reach the server".to_string());
+            return AppError::Link("The connection could not reach the server".to_string());
         }
-        AppError::Link("the request stopped before it finished".to_string())
+        AppError::Link("The request stopped before it finished fully".to_string())
     }
 }
 
@@ -56,7 +56,7 @@ mod tests {
 
     #[test]
     fn a_link_fault_keeps_its_words() {
-        let fault = AppError::link("the request timed out before an answer arrived");
+        let fault = AppError::link("The request timed out before an answer arrived");
         assert!(fault.to_string().split(' ').count() >= 5);
     }
 }
