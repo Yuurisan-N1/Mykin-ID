@@ -6,6 +6,7 @@ pub enum Command {
     Session,
     Accounts,
     Probe(Option<String>),
+    Onboard(Option<String>, Option<String>, Option<String>),
     Selftest,
     Help,
 }
@@ -20,6 +21,7 @@ pub fn parse(raw: &[String]) -> Command {
         "session" => Command::Session,
         "accounts" => Command::Accounts,
         "probe" => Command::Probe(pick),
+        "onboard" => Command::Onboard(pick, raw.get(2).cloned(), raw.get(3).cloned()),
         "selftest" => Command::Selftest,
         "help" => Command::Help,
         _ => Command::Help,
@@ -65,6 +67,18 @@ mod tests {
         assert_eq!(
             parse(&words(&["probe", "user-1"])),
             Command::Probe(Some("user-1".to_string()))
+        );
+    }
+
+    #[test]
+    fn onboard_carries_selector_username_and_inviter() {
+        assert_eq!(
+            parse(&words(&["onboard", "2", "newname", "inviter"])),
+            Command::Onboard(
+                Some("2".to_string()),
+                Some("newname".to_string()),
+                Some("inviter".to_string())
+            )
         );
     }
 
