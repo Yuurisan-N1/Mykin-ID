@@ -13,7 +13,9 @@ impl Proxy {
     pub fn parse(line: &str) -> AppResult<Proxy> {
         let raw = line.trim();
         if raw.is_empty() {
-            return Err(AppError::settings("proxy.txt holds an empty line"));
+            return Err(AppError::settings(
+                "proxy.txt holds an empty line inside it",
+            ));
         }
 
         let (scheme, rest) = match raw.split_once("://") {
@@ -23,7 +25,7 @@ impl Proxy {
         let known = ["socks5", "socks5h", "socks", "http", "https"];
         if !known.contains(&scheme.as_str()) {
             return Err(AppError::settings(format!(
-                "proxy scheme {} is not supported",
+                "The proxy scheme {} is not supported here",
                 scheme
             )));
         }
@@ -33,20 +35,24 @@ impl Proxy {
             None => (None, rest),
         };
         if hostport.is_empty() {
-            return Err(AppError::settings("proxy.txt carries no host address"));
+            return Err(AppError::settings(
+                "proxy.txt carries no host address at all",
+            ));
         }
 
         let (host, port) = match hostport.rsplit_once(':') {
             Some((head, tail)) => {
                 let port = tail
                     .parse::<u16>()
-                    .map_err(|_| AppError::settings("the proxy port is not a number"))?;
+                    .map_err(|_| AppError::settings("The proxy port is not a number"))?;
                 (head.to_string(), port)
             }
             None => (hostport, 1080),
         };
         if host.is_empty() {
-            return Err(AppError::settings("proxy.txt carries no host address"));
+            return Err(AppError::settings(
+                "proxy.txt carries no host address at all",
+            ));
         }
 
         let (user, pass) = match creds {
@@ -115,12 +121,8 @@ impl Proxy {
             if raw.is_empty() || raw.starts_with('#') {
                 continue;
             }
-            let proxy = Proxy::parse(raw).map_err(|err| {
-                AppError::settings(format!(
-                    "proxy.txt line {} is not usable: {}",
-                    index + 1,
-                    err
-                ))
+            let proxy = Proxy::parse(raw).map_err(|_| {
+                AppError::settings(format!("proxy.txt line {} is not usable today", index + 1))
             })?;
             list.push(proxy);
         }
